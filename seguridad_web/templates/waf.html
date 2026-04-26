@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Ejemplo 5 — WAF{% endblock %}
+{% block content %}
+<div class="page-header">
+  <span class="badge badge-orange">Ejemplo 5</span>
+  <h1>🔥 WAF / ModSecurity (OWASP CRS)</h1>
+  <p>Simula un Web Application Firewall con reglas del OWASP Core Rule Set. Envía solicitudes y observa el análisis.</p>
+</div>
+
+<div class="theory-box">
+  <strong>Contexto:</strong> Una tienda online implementa ModSecurity con el OWASP CRS en su servidor Nginx.
+  El WAF inspecciona cada solicitud <em>antes</em> de que llegue al backend o la base de datos.
+</div>
+
+<div class="demo-grid">
+  <div class="panel">
+    <h3>🔨 Constructor de solicitud HTTP</h3>
+    <label>Path</label>
+    <input id="waf-path" class="input" value="/productos">
+
+    <label>Parámetros (query string)</label>
+    <input id="waf-params" class="input" value="id=1">
+
+    <label>IP del cliente</label>
+    <input id="waf-ip" class="input" value="185.220.101.45">
+
+    <div class="preset-buttons mt-1">
+      <p class="small"><strong>Solicitudes de prueba:</strong></p>
+      <button class="btn btn-sm btn-red" onclick="setPreset('sqli')">SQLi Union Select</button>
+      <button class="btn btn-sm btn-red" onclick="setPreset('xss')">XSS Script</button>
+      <button class="btn btn-sm btn-red" onclick="setPreset('lfi')">LFI /etc/passwd</button>
+      <button class="btn btn-sm btn-red" onclick="setPreset('rce')">RCE Command</button>
+      <button class="btn btn-sm btn-green" onclick="setPreset('legit')">Solicitud legítima</button>
+    </div>
+
+    <button class="btn btn-orange mt-2" onclick="sendWAF()">🔥 Enviar al WAF</button>
+  </div>
+
+  <div class="panel">
+    <h3>📜 Log del WAF en tiempo real</h3>
+    <div id="waf-log" class="waf-log">
+      <p class="log-idle">// Esperando solicitud...</p>
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-2">
+  <h3>📊 Reglas OWASP CRS activas</h3>
+  <table class="rules-table">
+    <thead><tr><th>Rule ID</th><th>Tipo</th><th>Patrón detectado</th><th>Acción</th></tr></thead>
+    <tbody>
+      <tr><td>942100</td><td>SQLi</td><td>UNION SELECT, INSERT INTO, DROP TABLE, --</td><td>🚫 403 Forbidden</td></tr>
+      <tr><td>941100</td><td>XSS</td><td>&lt;script, javascript:, onerror=, alert(</td><td>🚫 403 Forbidden</td></tr>
+      <tr><td>930100</td><td>LFI</td><td>../, /etc/passwd, /etc/shadow</td><td>🚫 403 Forbidden</td></tr>
+      <tr><td>932100</td><td>RCE</td><td>; rm, ; cat, ; wget, backticks, $()</td><td>🚫 403 Forbidden</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="panel mt-2">
+  <h3>📋 Respuesta completa</h3>
+  <pre id="raw-waf" class="code-block">// El reporte del WAF aparecerá aquí...</pre>
+</div>
+
+<script>
+const presets = {
+  sqli:  { path: '/productos', params: "id=1 UNION SELECT user,password FROM users--", ip: '185.220.101.45' },
+  xss:   { path: '/buscar',    params: "q=<script>alert('XSS')</script>",            ip: '94.102.49.190' },
+  lfi:   { path: '/archivo',   params: "file=../../etc/passwd",                      ip: '45.155.205.233' },
+  rce:   { path: '/ping',      params: "host=8.8.8.8; rm -rf /",                     ip: '198.98.54.105' },
+  legit: { path: '/productos', params: "id=42&categoria=electronica&page=1",          ip: '201.218.14.22' }
+};
+
+function setPreset(key) {
+  const p = presets[key];
+  document.getElementById('waf-path').value   = p.path;
+  document.getElementById('waf-params').value = p.params;
+  document.getElementById('waf-ip').value     = p.ip;
+}
+
+async function sendWAF() {
+  const path   = document.getElementById('waf-path').value;
+  const params = document.getElementById('waf-params').value;
+  const ip     = document.getElementById('waf-ip').value;
+
+  const log = document.getElementById('waf-log');
+  log.innerHTML = '<p class="log-processing">⚙️  Analizando solicitud...</p>';
+
+  const res  = await fetch('/api/waf/request', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({path, params, ip})
+  });
+  const data = await res.json();
+  document.getElementById('raw-waf').textContent = JSON.stringify(data, null, 2);
+
+  const ts      = new Date().toLocaleTimeString();
+  const blocked = data.accion === 'BLOQUEADO';
+
+  if (blocked) {
+    log.innerHTML = `
+      <div class="log-entry log-blocked">
+        <div class="log-ts">${ts}</div>
+        <div><strong>🚫 [WAF] SOLICITUD BLOQUEADA</strong></div>
+        <div>IP: <code>${data.ip}</code></div>
+        <div>Solicitud: <code>${data.solicitud}</code></div>
+        <div>Reglas disparadas: ${data.reglas.map(r=>`<span class="tag tag-red">${r.rule_id} ${r.tipo}</span>`).join(' ')}</div>
+        <div>Respuesta al atacante: <strong>HTTP ${data.codigo_http} Forbidden</strong></div>
+        <div class="log-warning">${data.alerta_seguridad}</div>
+        <div class="log-note">✅ La solicitud <strong>NO llegó</strong> al backend ni a la base de datos.</div>
+      </div>`;
+  } else {
+    log.innerHTML = `
+      <div class="log-entry log-allowed">
+        <div class="log-ts">${ts}</div>
+        <div><strong>✅ [WAF] SOLICITUD PERMITIDA</strong></div>
+        <div>IP: <code>${data.ip}</code></div>
+        <div>Solicitud: <code>${data.solicitud}</code></div>
+        <div>Ninguna regla CRS disparada.</div>
+        <div>Solicitud reenviada al backend → HTTP ${data.codigo_http}</div>
+      </div>`;
+  }
+}
+</script>
+{% endblock %}

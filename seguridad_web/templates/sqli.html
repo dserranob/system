@@ -1,0 +1,110 @@
+{% extends "base.html" %}
+{% block title %}Ejemplo 3 — SQL Injection{% endblock %}
+{% block content %}
+<div class="page-header">
+  <span class="badge badge-red">Ejemplo 3</span>
+  <h1>💉 Prevención de SQL Injection</h1>
+  <p>Compara el comportamiento de un login vulnerable (concatenación) contra uno seguro (prepared statements).</p>
+</div>
+
+<div class="theory-box">
+  <strong>Payload clásico de bypass:</strong> ingresa <code>admin'--</code> como usuario (cualquier contraseña)
+  y observa cómo el login <em>vulnerable</em> permite el acceso mientras el <em>seguro</em> lo deniega.<br>
+  <strong>Usuarios reales:</strong> <code>admin / secret123</code> · <code>alice / pass456</code>
+</div>
+
+<div class="demo-grid">
+  <!-- Vulnerable -->
+  <div class="panel border-red">
+    <h3>⚠️ Login VULNERABLE (concatenación SQL)</h3>
+    <div class="code-snippet">
+      <code>SELECT * FROM users<br>
+      WHERE username='<span class="hl">INPUT</span>'<br>
+      AND password='<span class="hl">INPUT</span>'</code>
+    </div>
+    <label>Usuario</label>
+    <input id="v-user" class="input" value="admin'--" placeholder="admin'--">
+    <label>Contraseña</label>
+    <input id="v-pass" class="input" value="cualquiera" placeholder="cualquiera">
+    <button class="btn btn-red mt-1" onclick="testLogin('vulnerable')">Intentar login vulnerable</button>
+    <div id="result-vulnerable" class="result-box hidden mt-1"></div>
+  </div>
+
+  <!-- Seguro -->
+  <div class="panel border-green">
+    <h3>✅ Login SEGURO (prepared statements)</h3>
+    <div class="code-snippet">
+      <code>$stmt = $pdo->prepare(<br>
+      &nbsp;&nbsp;'SELECT * FROM users<br>
+      &nbsp;&nbsp; WHERE username=? AND password=?');<br>
+      $stmt->execute([$user, $pass]);</code>
+    </div>
+    <label>Usuario</label>
+    <input id="s-user" class="input" value="admin'--" placeholder="admin'--">
+    <label>Contraseña</label>
+    <input id="s-pass" class="input" value="cualquiera" placeholder="cualquiera">
+    <button class="btn btn-green mt-1" onclick="testLogin('seguro')">Intentar login seguro</button>
+    <div id="result-seguro" class="result-box hidden mt-1"></div>
+  </div>
+</div>
+
+<div class="panel mt-2">
+  <h3>📋 Query ejecutada / Respuesta</h3>
+  <pre id="raw-sqli" class="code-block">// Los detalles de la query aparecerán aquí...</pre>
+</div>
+
+<div class="info-grid mt-2">
+  <div class="info-card">
+    <h4>¿Cómo funciona el ataque?</h4>
+    <p><code>admin'--</code> cierra el string SQL con <code>'</code> y comenta el resto con <code>--</code>, eliminando la validación de contraseña.</p>
+  </div>
+  <div class="info-card">
+    <h4>¿Por qué funcionan los prepared statements?</h4>
+    <p>El input del usuario se envía como <em>dato</em> separado de la estructura SQL, nunca como código ejecutable.</p>
+  </div>
+  <div class="info-card">
+    <h4>Otras defensas</h4>
+    <p>ORM (SQLAlchemy, Hibernate), validación de entrada, principio de mínimo privilegio en la BD.</p>
+  </div>
+</div>
+
+<script>
+async function testLogin(tipo) {
+  const user = document.getElementById(tipo === 'vulnerable' ? 'v-user' : 's-user').value;
+  const pass = document.getElementById(tipo === 'vulnerable' ? 'v-pass' : 's-pass').value;
+  const endpoint = tipo === 'vulnerable' ? '/api/login-vulnerable' : '/api/login-seguro';
+
+  const res  = await fetch(endpoint, {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({username: user, password: pass})
+  });
+  const data = await res.json();
+  document.getElementById('raw-sqli').textContent = JSON.stringify(data, null, 2);
+
+  const el = document.getElementById('result-' + tipo);
+  el.classList.remove('hidden');
+
+  const acceso = data.resultado.includes('CONCEDIDO') || data.resultado.includes('concedido');
+  if (tipo === 'vulnerable' && acceso) {
+    el.className = 'result-box result-danger';
+    el.innerHTML = `<strong>🔓 BYPASS EXITOSO</strong><br>
+      Query: <code>${data.query_ejecutada}</code><br>
+      ${data.resultado}<br>
+      <small>${data.explicacion || ''}</small>`;
+  } else if (tipo === 'seguro' && !acceso) {
+    el.className = 'result-box result-success';
+    el.innerHTML = `<strong>🛡️ ATAQUE BLOQUEADO</strong><br>
+      Query parametrizada: <code>${data.query_parametrizada}</code><br>
+      Parámetros tratados como datos: ${JSON.stringify(data.parametros)}<br>
+      ${data.resultado}`;
+  } else if (acceso) {
+    el.className = 'result-box result-success';
+    el.innerHTML = `✅ Login legítimo para <strong>${data.usuario_accedido}</strong>`;
+  } else {
+    el.className = 'result-box result-warning';
+    el.innerHTML = `❌ Acceso denegado (credenciales incorrectas)`;
+  }
+}
+</script>
+{% endblock %}

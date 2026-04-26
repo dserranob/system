@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Inicio — Seguridad Web{% endblock %}
+
+{% block content %}
+<div class="hero">
+  <h1>Seguridad de la Información</h1>
+  <h2>Unidad 5: Seguridad en la Web</h2>
+  <p class="hero-sub">5 demos interactivas basadas en los ejemplos prácticos del material de estudio</p>
+</div>
+
+<div class="card-grid">
+
+  <a href="/sop" class="demo-card">
+    <div class="card-icon">🌐</div>
+    <div class="card-num">Ejemplo 1</div>
+    <h3>Same-Origin Policy</h3>
+    <p>Simula cómo el navegador bloquea solicitudes entre orígenes y cómo CORS las permite explícitamente.</p>
+    <span class="tag tag-blue">SOP · CORS</span>
+  </a>
+
+  <a href="/sesiones" class="demo-card">
+    <div class="card-icon">🎫</div>
+    <div class="card-num">Ejemplo 2</div>
+    <h3>Gestión segura con JWT</h3>
+    <p>Login que genera Access Token (15 min) + Refresh Token (7 días). Prueba renovación e invalidación.</p>
+    <span class="tag tag-green">JWT · HttpOnly · SameSite</span>
+  </a>
+
+  <a href="/sqli" class="demo-card">
+    <div class="card-icon">💉</div>
+    <div class="card-num">Ejemplo 3</div>
+    <h3>Prevención SQL Injection</h3>
+    <p>Compara el login vulnerable (concatenación) vs. seguro (prepared statements) ante el payload <code>admin'--</code>.</p>
+    <span class="tag tag-red">SQLi · Prepared Statements</span>
+  </a>
+
+  <a href="/csp" class="demo-card">
+    <div class="card-icon">🛡️</div>
+    <div class="card-num">Ejemplo 4</div>
+    <h3>Content Security Policy</h3>
+    <p>Portal corporativo que configura cabeceras CSP para bloquear XSS y Clickjacking.</p>
+    <span class="tag tag-purple">CSP · X-Frame-Options</span>
+  </a>
+
+  <a href="/waf" class="demo-card">
+    <div class="card-icon">🔥</div>
+    <div class="card-num">Ejemplo 5</div>
+    <h3>WAF / ModSecurity</h3>
+    <p>Simula las reglas OWASP CRS: envía solicitudes maliciosas y observa cómo el WAF las bloquea con 403.</p>
+    <span class="tag tag-orange">WAF · OWASP CRS · IDS</span>
+  </a>
+
+</div>
+{% endblock %}

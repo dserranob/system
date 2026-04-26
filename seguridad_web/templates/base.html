@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}Seguridad Web{% endblock %}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}"/>
+</head>
+<body>
+  <nav class="navbar">
+    <div class="nav-brand">🔐 Seguridad Web — Unidad 5</div>
+    <ul class="nav-links">
+      <li><a href="/">Inicio</a></li>
+      <li><a href="/sop">SOP/CORS</a></li>
+      <li><a href="/sesiones">JWT</a></li>
+      <li><a href="/sqli">SQLi</a></li>
+      <li><a href="/csp">CSP</a></li>
+      <li><a href="/waf">WAF</a></li>
+    </ul>
+  </nav>
+
+  <main class="container">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="footer">
+    <p>Seguridad de la Información · Unidad 5 · Demos educativas</p>
+  </footer>
+</body>
+</html>

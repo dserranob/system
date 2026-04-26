@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Ejemplo 2 — JWT{% endblock %}
+{% block content %}
+<div class="page-header">
+  <span class="badge badge-green">Ejemplo 2</span>
+  <h1>🎫 Gestión Segura de Sesiones con JWT</h1>
+  <p>Implementación completa: login → Access Token (15 min) + Refresh Token (7 días) → logout con invalidación.</p>
+</div>
+
+<div class="theory-box">
+  <strong>Usuarios de prueba:</strong>
+  <code>admin / secret123</code> &nbsp;|&nbsp; <code>alice / pass456</code><br>
+  El token se firmaría con RS256 en producción. Esta demo usa HS256 para simplificar.
+  Los flags de cookie serían: <code>HttpOnly; Secure; SameSite=Strict</code>
+</div>
+
+<div class="demo-grid">
+  <div class="panel">
+    <h3>1. Login</h3>
+    <label>Usuario</label>
+    <input id="juser" class="input" value="admin" placeholder="admin">
+    <label>Contraseña</label>
+    <input id="jpass" class="input" type="password" value="secret123" placeholder="secret123">
+    <button class="btn btn-green mt-1" onclick="doLogin()">Iniciar sesión</button>
+    <div id="login-result" class="result-box hidden mt-1"></div>
+  </div>
+
+  <div class="panel">
+    <h3>2. Acceder a recurso protegido</h3>
+    <p>Usa el Access Token para consultar el perfil del usuario.</p>
+    <button class="btn btn-blue" onclick="doPerfil()">GET /api/perfil</button>
+    <div id="perfil-result" class="result-box hidden mt-1"></div>
+  </div>
+</div>
+
+<div class="demo-grid mt-2">
+  <div class="panel">
+    <h3>3. Renovar token</h3>
+    <p>Simula token expirado y renueva con el Refresh Token.</p>
+    <button class="btn btn-orange" onclick="doRefresh()">Renovar Access Token</button>
+    <div id="refresh-result" class="result-box hidden mt-1"></div>
+  </div>
+
+  <div class="panel">
+    <h3>4. Logout seguro</h3>
+    <p>Invalida el Refresh Token en el servidor. El token anterior queda inutilizable.</p>
+    <button class="btn btn-red" onclick="doLogout()">Cerrar sesión</button>
+    <div id="logout-result" class="result-box hidden mt-1"></div>
+  </div>
+</div>
+
+<div class="panel mt-2">
+  <h3>📦 Tokens actuales</h3>
+  <div class="token-display">
+    <div>
+      <label><strong>Access Token</strong> (expira en 15 min)</label>
+      <pre id="access-token-display" class="code-block small">// Inicia sesión para ver el token</pre>
+    </div>
+    <div>
+      <label><strong>Refresh Token</strong> (expira en 7 días)</label>
+      <pre id="refresh-token-display" class="code-block small">// Inicia sesión para ver el token</pre>
+    </div>
+  </div>
+</div>
+
+<div class="panel mt-2">
+  <h3>📋 Respuesta JSON completa</h3>
+  <pre id="raw-jwt" class="code-block">// La respuesta del servidor aparecerá aquí...</pre>
+</div>
+
+<script>
+let accessToken = null;
+let refreshToken = null;
+
+async function doLogin() {
+  const user = document.getElementById('juser').value;
+  const pass = document.getElementById('jpass').value;
+  const res  = await fetch('/api/login', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({username: user, password: pass})
+  });
+  const data = await res.json();
+  document.getElementById('raw-jwt').textContent = JSON.stringify(data, null, 2);
+  const el = document.getElementById('login-result');
+  el.classList.remove('hidden');
+
+  if (data.ok) {
+    accessToken  = data.access_token;
+    refreshToken = data.refresh_token;
+    document.getElementById('access-token-display').textContent  = accessToken;
+    document.getElementById('refresh-token-display').textContent = refreshToken;
+    el.className = 'result-box result-success';
+    el.innerHTML = `✅ Login exitoso. Access Token generado (HS256, exp: 15 min)<br>
+      <small>Cookie flags: <strong>${data.cookie_flags}</strong></small>`;
+  } else {
+    el.className = 'result-box result-danger';
+    el.innerHTML = '❌ ' + data.msg;
+  }
+}
+
+async function doPerfil() {
+  if (!accessToken) { alert('Primero inicia sesión'); return; }
+  const res = await fetch('/api/perfil', {
+    headers: { 'Authorization': 'Bearer ' + accessToken }
+  });
+  const data = await res.json();
+  document.getElementById('raw-jwt').textContent = JSON.stringify(data, null, 2);
+  const el = document.getElementById('perfil-result');
+  el.classList.remove('hidden');
+  if (data.ok) {
+    el.className = 'result-box result-success';
+    el.innerHTML = `✅ Token válido. Usuario: <strong>${data.usuario}</strong>`;
+  } else {
+    el.className = 'result-box result-danger';
+    el.innerHTML = '❌ ' + data.msg;
+  }
+}
+
+async function doRefresh() {
+  if (!refreshToken) { alert('Primero inicia sesión'); return; }
+  const res = await fetch('/api/refresh', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({refresh_token: refreshToken})
+  });
+  const data = await res.json();
+  document.getElementById('raw-jwt').textContent = JSON.stringify(data, null, 2);
+  const el = document.getElementById('refresh-result');
+  el.classList.remove('hidden');
+  if (data.ok) {
+    accessToken = data.access_token;
+    document.getElementById('access-token-display').textContent = accessToken;
+    el.className = 'result-box result-success';
+    el.innerHTML = '✅ Nuevo Access Token generado con el Refresh Token';
+  } else {
+    el.className = 'result-box result-danger';
+    el.innerHTML = '❌ ' + data.msg;
+  }
+}
+
+async function doLogout() {
+  if (!refreshToken) { alert('Primero inicia sesión'); return; }
+  const res = await fetch('/api/logout', {
+    method: 'POST',
+    headers: {'Content-Type':'application/json'},
+    body: JSON.stringify({refresh_token: refreshToken})
+  });
+  const data = await res.json();
+  document.getElementById('raw-jwt').textContent = JSON.stringify(data, null, 2);
+  const el = document.getElementById('logout-result');
+  el.classList.remove('hidden');
+  el.className = 'result-box result-success';
+  el.innerHTML = `✅ ${data.msg}<br><small>El refresh token fue eliminado del servidor. Intentar renovar ahora dará error.</small>`;
+  refreshToken = null;
+  accessToken  = null;
+  document.getElementById('access-token-display').textContent  = '// Token invalidado';
+  document.getElementById('refresh-token-display').textContent = '// Token invalidado';
+}
+</script>
+{% endblock %}

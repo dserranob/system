@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Ejemplo 4 — CSP{% endblock %}
+{% block content %}
+<div class="page-header">
+  <span class="badge badge-purple">Ejemplo 4</span>
+  <h1>🛡️ Content Security Policy (CSP)</h1>
+  <p>Portal corporativo que configura cabeceras CSP para bloquear XSS y Clickjacking.</p>
+</div>
+
+<div class="theory-box">
+  <strong>CSP configurada en este portal:</strong><br>
+  <code>default-src 'self'; script-src 'self' https://apis.google.com; img-src 'self' data:;
+  style-src 'self' 'unsafe-inline'; frame-ancestors 'none';</code><br>
+  Si un atacante inyecta <code>&lt;script src='https://evil.com/xss.js'&gt;</code>, el navegador lo bloquea automáticamente.
+</div>
+
+<div class="demo-grid">
+  <div class="panel">
+    <h3>Sin CSP — Comentario con XSS</h3>
+    <p>Escribe un comentario con un script inyectado. Sin CSP el navegador lo ejecutaría.</p>
+    <label>Comentario (prueba inyectar un script):</label>
+    <input id="csp-off-input" class="input" value="Hola! &lt;script src='https://evil.com/xss.js'&gt;&lt;/script&gt;" placeholder="Tu comentario...">
+    <button class="btn btn-red mt-1" onclick="testCSP('off')">Enviar SIN CSP</button>
+    <div id="result-csp-off" class="result-box hidden mt-1"></div>
+  </div>
+
+  <div class="panel">
+    <h3>Con CSP — Mismo comentario</h3>
+    <p>El servidor añade cabeceras CSP y escapa el HTML. El script es bloqueado.</p>
+    <label>Comentario (mismo payload):</label>
+    <input id="csp-on-input" class="input" value="Hola! &lt;script src='https://evil.com/xss.js'&gt;&lt;/script&gt;" placeholder="Tu comentario...">
+    <button class="btn btn-green mt-1" onclick="testCSP('on')">Enviar CON CSP</button>
+    <div id="result-csp-on" class="result-box hidden mt-1"></div>
+  </div>
+</div>
+
+<div class="panel mt-2">
+  <h3>🔍 Cabeceras de respuesta HTTP</h3>
+  <pre id="raw-csp" class="code-block">// Las cabeceras de seguridad aparecerán aquí...</pre>
+</div>
+
+<div class="panel mt-2">
+  <h3>🖼️ Demo Clickjacking — frame-ancestors: none</h3>
+  <p>La directiva <code>frame-ancestors 'none'</code> impide que esta página sea cargada en un iframe.</p>
+  <div class="iframe-demo">
+    <p class="iframe-label">Intento de cargar /csp en un iframe:</p>
+    <iframe src="/csp" width="100%" height="150"
+      style="border:2px dashed var(--red); border-radius:6px;"
+      title="Demo clickjacking"
+      onload="document.getElementById('iframe-status').textContent='⚠️  Cargó (CSP aplicada solo a la respuesta JSON en esta demo)'"
+      onerror="document.getElementById('iframe-status').textContent='🚫 Bloqueado por X-Frame-Options / frame-ancestors'">
+    </iframe>
+    <p id="iframe-status" class="small mt-1">En un despliegue real con cabeceras X-Frame-Options: DENY, el iframe fallaría.</p>
+  </div>
+</div>
+
+<div class="info-grid mt-2">
+  <div class="info-card">
+    <h4>default-src 'self'</h4>
+    <p>Solo permite recursos del mismo dominio por defecto.</p>
+  </div>
+  <div class="info-card">
+    <h4>script-src</h4>
+    <p>Scripts solo del propio dominio y Google APIs. Cualquier otro origen es bloqueado.</p>
+  </div>
+  <div class="info-card">
+    <h4>frame-ancestors 'none'</h4>
+    <p>Reemplaza a X-Frame-Options. Impide que la página sea embebida en iframes.</p>
+  </div>
+</div>
+
+<script>
+async function testCSP(mode) {
+  const comment = document.getElementById('csp-' + mode + '-input').value;
+  const endpoint = mode === 'on' ? '/api/csp-con-politica' : '/api/csp-sin-politica';
+
+  const res  = await fetch(endpoint + '?comentario=' + encodeURIComponent(comment));
+  const data = await res.json();
+
+  // Mostrar cabeceras
+  const headers = {};
+  res.headers.forEach((v, k) => headers[k] = v);
+  document.getElementById('raw-csp').textContent =
+    '// Cabeceras de respuesta:\n' + JSON.stringify(data.cabeceras_seguridad || headers, null, 2) +
+    '\n\n// HTML generado:\n' + data.html_generado;
+
+  const el = document.getElementById('result-csp-' + mode);
+  el.classList.remove('hidden');
+
+  if (mode === 'off') {
+    el.className = 'result-box result-danger';
+    el.innerHTML = `<strong>⚠️  SIN PROTECCIÓN</strong><br>
+      HTML sin escapar enviado al cliente:<br>
+      <code>${data.html_generado}</code><br>
+      <small>${data.riesgo}</small>`;
+  } else {
+    el.className = 'result-box result-success';
+    el.innerHTML = `<strong>✅ PROTEGIDO</strong><br>
+      HTML escapado + cabeceras CSP enviadas:<br>
+      <code>${data.html_generado}</code><br>
+      <small>${data.proteccion}</small>`;
+  }
+}
+</script>
+{% endblock %}
